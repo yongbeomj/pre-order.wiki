@@ -47,5 +47,5 @@ public synchronized Order createOrder(OrderCreateRequest request) {
 
 **[문제 해결 2] - Atomic.class**
 
-`Atomic.class`의 핵심은 `synchronized`와 달리 non-blocking 방식을 사용한다는 점이다.
+`Atomic.class`의 핵심은 `synchronized`와 달리 non-blocking 방식을 사용한다는 점이다. 즉, 하나의 쓰레드에서 값이 업데이트 되는 중에도 다른 쓰레드의 접근을 허용한다. 그러므로 `synchronized`보다 성능이 더 좋다.
 
