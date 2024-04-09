@@ -50,6 +50,6 @@ public synchronized Order createOrder(OrderCreateRequest request) {
 
 **[문제 해결 2] - DB Lock**
 
-가장 먼저 DB Lock 중 낙관적 락(Optimistic Lock)과 비관적 락(Pessimistic Lock) 2가지를 생각했다. 그러나 둘 다 해결책은 될 수 없었다.<br>
+DB Lock 중 낙관적 락(Optimistic Lock)과 비관적 락(Pessimistic Lock) 2가지를 생각했다. 그러나 둘 다 해결책은 될 수 없었다.<br>
 먼저 낙관적 락은 버전 충돌이 발생했을 경우 별도 로직을 통해 롤백 처리를 해줘야 한다. 해당 프로젝트는 재고 관리 과정에서 트랜잭션 충돌이 빈번하게 발생하므로 낙관적 락은 적절하지 않다고 생각했다. <br>
 그리고 비관적 락 또한 적절하지 않았다. MSA 환경에서 분산 DB를 사용하기 때문에 하나의 DB만 동시성 문제를 해결할 수 있는 DB Lock 방식은 해당 프로젝트에서 해결 방법이 될 수 없었다.
