@@ -30,7 +30,7 @@
 동시성 이슈 해결 방안으로 아래의 방법을 찾을 수 있었다.
 > 1. synchronized <br>
 > 2. DB Lock <br>
-> 3. Redis
+> 3. Redis 분산락
 
 **[문제 해결 1] - synchronized**
 
@@ -50,10 +50,17 @@ public synchronized Order createOrder(OrderCreateRequest request) {
 ```
 
 사전 테스트 시 2건의 결제 성공 결과가 나왔고, 동시성 제어가 되고 있는 것을 확인했다. <br>
-그러나 `synchronized`는 하나의 프로세스에서만 보장되어 서버가 2대 이상일 경우 원활하게 동작하지 않는다. 해당 프로젝트는 현재 재고 서버가 1개라 동시성 제어가 되고 있지만, 추후 Scale out을 통해 서버 확장을 한다면 `synchronized` 만으로 동시성 문제를 해결할 수 없다. 또한, Lock을 확보하지 못한 쓰레드는 Blocking 상태가 되어 비용이 많이 드는 단점이 있다.
+그러나 `synchronized`는 해결책이 될 수 없다고 생각했다. 해당 프로젝트는 현재 재고 서버가 1개라 동시성 제어가 되고 있지만, 추후 Scale out을 통해 서버 확장을 한다면 `synchronized` 만으로 동시성 문제를 해결할 수 없다. 또한, Lock을 확보하지 못한 쓰레드는 Blocking 상태가 되어 비용이 많이 드는 단점이 있다.
 
 **[문제 해결 2] - DB Lock**
 
-DB Lock 중 낙관적 락(Optimistic Lock)과 비관적 락(Pessimistic Lock) 2가지를 생각했다. 그러나 둘 다 해결책은 될 수 없었다.<br>
+DB Lock 중 `낙관적 락(Optimistic Lock)`과 `비관적 락(Pessimistic Lock)` 2가지를 생각했다. 그러나 둘 다 해결책은 될 수 없었다.<br>
 먼저 낙관적 락은 버전 충돌이 발생했을 경우 별도 로직을 통해 롤백 처리를 해줘야 한다. 해당 프로젝트는 재고 관리 과정에서 트랜잭션 충돌이 빈번하게 발생하므로 낙관적 락은 적절하지 않다고 생각했다. <br>
 그리고 비관적 락 또한 적절하지 않았다. MSA 환경에서 분산 DB를 사용하기 때문에 하나의 DB만 동시성 문제를 해결할 수 있는 DB Lock 방식은 해당 프로젝트에서 해결 방법이 될 수 없었다.
+
+**[문제 해결 3] - Redis 분산락**
+
+해당 프로젝트에서는 이미 Redis를 사용하고 있었다. 단지 Lock을 위해서 Redis를 운영하기에는 선택이 비합리적일 수도 있었겠지만, 그게 아니므로 Redis를 이용한 분산락 방식으로 동시성 제어를 할 수 있는데 
+
+Redisson vs Lettuce
+Lettuce는 setnx, setex 명령어를 이용해 지속적으로 락이 해제되었는지 확인하는 스핀락 방식이다.
