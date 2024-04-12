@@ -34,7 +34,7 @@
 
 **[문제 해결 1] - synchronized**
 
-`synchronized`를 통해 하나의 쓰레드만 접근 가능하도록 하여 순차적으로 데이터에 접근할 수 있도록 한다.
+`synchronized`를 통해 하나의 쓰레드만 접근 가능하도록 하여 순차적으로 접근할 수 있도록 했다.
 
 ```java
 // 주문 생성
@@ -60,7 +60,51 @@ DB Lock 중 `낙관적 락(Optimistic Lock)`과 `비관적 락(Pessimistic Lock)
 
 **[문제 해결 3] - Redis 분산락**
 
-해당 프로젝트에서는 이미 Redis를 사용하고 있었다. 단지 Lock을 위해서 Redis를 운영하기에는 선택이 비합리적일 수도 있었겠지만, 그게 아니므로 Redis를 이용한 분산락 방식으로 동시성 제어를 할 수 있는데 
+해당 프로젝트에서는 이미 Redis를 적용하고 있었으므로 Redis 환경에서 동시성 이슈를 처리하는 방법을 생각해보았다.
+Redis 라이브러리 Lettuce와 Redisson 중에서 어떤 것을 사용해야 할 지 고민했고, 아래의 차이점을 이유로 Redisson을 선택했다.
 
-Redisson vs Lettuce
-Lettuce는 setnx, setex 명령어를 이용해 지속적으로 락이 해제되었는지 확인하는 스핀락 방식이다.
+Lettuce
+- setnx, setex 명령어 활용하여 분산락 직접 구현 필요
+- 스핀락 방식 (지속적으로 락이 해제되었는지 확인 - 요청이 많을수록 Redis 부하가 커짐)
+
+Redisson
+- 별도의 Lock Interface 지원 (Timeout 등 쉽게 설정 가능)
+- pub/sub 구조 (스핀락 방식에 비해 Redis가 받는 부하 감소)
+
+Redisson을 사용하기로 결정하고 필요 메서드에 Lock을 적용했다.
+
+```java
+// 재고 업데이트
+public void updateStock(Long productId, Integer quantity, String code) {
+	RLock lock = redissonClient.getLock(productId.toString());
+
+	try {
+		if (!lock.tryLock(10, 3, TimeUnit.SECONDS)) {
+			throw new BaseException(ErrorCode.FAIL_TO_ACQUIRE_LOCK);
+		}
+
+		Integer currentStock = searchStock(productId);
+
+		if (currentStock - quantity < 0) {
+			throw new BaseException(ErrorCode.OUT_OF_STOCK);
+		}
+
+		Long newStock;
+		if (code.equals("incr")) {
+			newStock = stockCacheService.increase(productId.toString(), quantity);
+		} else {
+			newStock = stockCacheService.decrease(productId.toString(), quantity);
+		}
+
+		productClient.updateStock(productId, newStock.intValue());
+		log.info("현재 재고 수: {}", newStock);
+	} catch (InterruptedException e) {
+		throw new RuntimeException(e);
+	} finally {
+		lock.unlock();
+	}
+}
+```
+
+사전 테스트로 2개 재고수량에 10건의 결제 요청 시 2건만 결제 됨을 확인했다.
+그리고 본 시나리오 조건인 10개의 재고 수량에 10000건의 결제 요청 시 10건만 결제 처리됨을 확인했다.
