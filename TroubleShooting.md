@@ -5,7 +5,7 @@
 - 상품 A는 특정 시간에 구매가 활성화 되며, 특정 시간에 몰려서 구매한다. (동시 접속 고객 수 : 10000명)
 
 #### 사전 테스트
-- 목적 : 동시성 이슈 해결 여부 확인
+- 목적 : 동시성 이슈 해결 여부 1차 확인
 - 시나리오 조건으로 실행 시 시간이 오래 걸려 샘플 사이즈 축소 실행
 - 조건 : 상품 재고 2개, 동시 접속 고객 수 10명
 
@@ -54,9 +54,7 @@ public synchronized Order createOrder(OrderCreateRequest request) {
 
 **[문제 해결 2] - DB Lock**
 
-DB Lock 중 `낙관적 락(Optimistic Lock)`과 `비관적 락(Pessimistic Lock)` 2가지를 생각했다. 그러나 둘 다 해결책은 될 수 없었다.<br>
-먼저 낙관적 락은 버전 충돌이 발생했을 경우 별도 로직을 통해 롤백 처리를 해줘야 한다. 해당 프로젝트는 재고 관리 과정에서 트랜잭션 충돌이 빈번하게 발생하므로 낙관적 락은 적절하지 않다고 생각했다. <br>
-그리고 비관적 락 또한 적절하지 않았다. MSA 환경에서 분산 DB를 사용하기 때문에 하나의 DB만 동시성 문제를 해결할 수 있는 DB Lock 방식은 해당 프로젝트에서 해결 방법이 될 수 없었다.
+해당 프로젝트에서는 이미 Redis를 적용하고 있었다. DB Lock(낙관적 락, 비관적 락 등)을 통해 해결하는 방법도 있었지만, Redis 분산락을 사용한다면 DB 부하도 줄일 수 있고, DB 보다는 캐시가 더 빠르므로 성능 상 이점이 있다고 판단했다.
 
 **[문제 해결 3] - Redis 분산락**
 
@@ -97,7 +95,6 @@ public void updateStock(Long productId, Integer quantity, String code) {
 		}
 
 		productClient.updateStock(productId, newStock.intValue());
-		log.info("현재 재고 수: {}", newStock);
 	} catch (InterruptedException e) {
 		throw new RuntimeException(e);
 	} finally {
@@ -106,5 +103,4 @@ public void updateStock(Long productId, Integer quantity, String code) {
 }
 ```
 
-사전 테스트로 2개 재고수량에 10건의 결제 요청 시 2건만 결제 됨을 확인했다.
-그리고 본 시나리오 조건인 10개의 재고 수량에 10000건의 결제 요청 시 10건만 결제 처리됨을 확인했다.
+사전 테스트로 2개 재고수량에 10건의 결제 요청 시 2건만 결제 됨을 확인했다. 그리고 본 시나리오 조건인 10개의 재고 수량에 10000건의 결제 요청 시 10건만 결제 처리됨을 확인했다. (동시성 이슈 발생되지 않음)
